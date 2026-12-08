@@ -1,5 +1,5 @@
 ---
-version: 1.1.0
+version: 1.2.0
 name: neurodaily-topic-profile
 description: Guide a user step by step to build a validated NeuroDaily search profile for a research TOPIC or field (for example drug delivery), using synonyms, subtopics, exclusions, sources and journals, then export and validate one portable neurodaily.profile JSON. Use when the user wants a field/topic monitor rather than a profile of one named scholar or lab.
 ---
@@ -84,8 +84,10 @@ scholar's ORCID/affiliation to disambiguate common names.
 
 ### 6. Windows
 
-Confirm daily and manual lookback windows. Default: daily 36h, manual 240h,
-trials 36h, funding 168h, news 36h.
+Confirm daily and manual lookback windows. Default: daily papers 36h, manual
+papers 240h, daily trials 36h, manual trials 168h, funding 168h, news 36h.
+(`daily_trials_hours` and `trials_hours` are distinct; see
+[`references/profile-contract.md`](references/profile-contract.md).)
 
 ## Build
 
@@ -146,6 +148,7 @@ neurodaily profile doctor neurodaily-topic.json
 
 - `scripts/build_topic_profile.py` — topic.json → portable profile
 - `scripts/validate.py` — strict JSON/schema/type/URL validation with field paths
+- `scripts/conformance.py` — validate against the real NeuroDaily app when importable
 - `references/topic-discovery.md` — interview and vocabulary discovery guide
 - `references/profile-contract.md` — generated NeuroDaily profile shape
 - `examples/drug-delivery/` — worked example

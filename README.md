@@ -1,4 +1,4 @@
-# NeuroDaily Topic Profile v1.1.0
+# NeuroDaily Topic Profile v1.2.0
 
 An Agent Skill for building a validated [NeuroDaily](https://github.com/Koalalive/neurodaily)
 search profile for a **research topic/field**, not for one named scholar.
@@ -26,6 +26,15 @@ python scripts/validate.py neurodaily-topic.json
 
 See [`SKILL.md`](SKILL.md), [`references/topic-discovery.md`](references/topic-discovery.md)
 and [`examples/drug-delivery/`](examples/drug-delivery/).
+
+For a check against the real NeuroDaily app (schema, import/export, query
+compiler) when it is installed or checked out:
+
+```bash
+NEURODAILY_PATH=/path/to/neurodaily python scripts/conformance.py neurodaily-topic.json
+```
+
+It skips with exit 0 when NeuroDaily is not importable.
 
 ## Install as a skill
 

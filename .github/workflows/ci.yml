@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Rebuild and validate example profile
+        run: |
+          python scripts/build_topic_profile.py examples/drug-delivery/topic.json \
+            --out /tmp/topic.json
+          python scripts/validate.py /tmp/topic.json
+      - name: Validate committed example
+        run: python scripts/validate.py examples/drug-delivery/profile.json
+      - name: Conformance against real app (skips if unavailable)
+        run: python scripts/conformance.py examples/drug-delivery/profile.json
