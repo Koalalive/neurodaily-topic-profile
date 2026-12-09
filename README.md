@@ -1,4 +1,4 @@
-# NeuroDaily Topic Profile v1.2.0
+# NeuroDaily Topic Profile v1.3.0
 
 An Agent Skill for building a validated [NeuroDaily](https://github.com/Koalalive/neurodaily)
 search profile for a **research topic/field**, not for one named scholar.
@@ -18,6 +18,14 @@ For one PI, lab or research team use
 - validates JSON syntax, schema, enums, URLs, sources and journals
 
 ## Use
+
+Install the skill's Python dependency from the checkout:
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+The agent reviews a draft with you across multiple turns and saves one validated NeuroDaily JSON after your revisions. See the [source coverage guide](references/source-coverage.md) for the full list of editable sources.
 
 ```bash
 python scripts/build_topic_profile.py topic.json --out neurodaily-topic.json

@@ -8,6 +8,9 @@ import re
 import sys
 from pathlib import Path
 
+from profile_draft import TopicDraft, complete_sources, draft_journals, validate_profile_output
+from validate import MAX_QUERY_CHARS, ProfileError, load
+
 DEFAULT_WINDOWS = {
     "daily_paper_hours": 36,
     "manual_paper_hours": 240,
@@ -18,7 +21,6 @@ DEFAULT_WINDOWS = {
     "other_lookback_days": 7,
 }
 
-MAX_QUERY_CHARS = 1800
 _QUERY_RESERVED = {"AND", "OR", "NOT", "NEAR"}
 _QUERY_SPECIAL = set(' \t\r\n"\\()=')
 
@@ -60,18 +62,15 @@ def unique(values) -> list[str]:
 
 
 def build(topic: dict) -> dict:
-    name = clean(topic.get("topic"))
-    if not name:
-        raise ValueError("topic is required")
-    author_mode = str(topic.get("author_mode", "intersect")).strip().lower() or "intersect"
-    if author_mode not in ("intersect", "track"):
-        raise ValueError("author_mode must be 'intersect' or 'track'")
+    topic = TopicDraft.model_validate(topic).model_dump(exclude_none=True, exclude_unset=True)
+    name = clean(topic["topic"])
+    author_mode = topic.get("author_mode", "intersect")
     aliases = unique([name, *(topic.get("aliases") or [])])
     subtopics = unique(topic.get("subtopics") or [])
     mesh = unique(topic.get("mesh_terms") or [])
     exclude = unique(topic.get("exclude") or [])
     terms = unique([*aliases, *subtopics])
-    query = " OR ".join(word for word in (quote(term) for term in terms[:8]) if word)
+    query = topic.get("query") or " OR ".join(word for word in (quote(term) for term in terms) if word)
     if exclude:
         excluded = [word for word in (quote(term) for term in exclude) if word]
         if excluded:
@@ -82,16 +81,12 @@ def build(topic: dict) -> dict:
         raise ValueError(f"query is {len(query)} characters; NeuroDaily allows at most "
                          f"{MAX_QUERY_CHARS}. Trim aliases/subtopics.")
     journals = []
-    for row in topic.get("journals") or []:
-        row = {"name": row} if isinstance(row, str) else dict(row)
-        if clean(row.get("name")):
-            journals.append({"name": clean(row["name"]), "url": row.get("url", ""),
-                             "rss": row.get("rss", ""), "category": row.get("category", "topic"),
-                             "impact_factor": row.get("impact_factor"),
-                             "jcr": row.get("jcr", ""), "cas": row.get("cas", ""),
-                             "metric_year": row.get("metric_year"),
-                             "aliases": list(row.get("aliases") or []),
-                             "issns": list(row.get("issns") or [])})
+    for row in draft_journals(topic.get("journals", [])):
+        journals.append({
+            "url": "", "rss": "", "category": "topic", "impact_factor": None,
+            "jcr": "", "cas": "", "metric_year": None, "aliases": [], "issns": [],
+            **row, "name": clean(row["name"]),
+        })
     sources = topic.get("sources") or {
         "journal": {"enabled": True, "max_results": 200, "lookback_days": 2},
         "pubmed": {"enabled": True, "max_results": 500, "lookback_days": 2},
@@ -105,18 +100,23 @@ def build(topic: dict) -> dict:
     config = {
         "profile": slug(topic.get("profile")) if clean(topic.get("profile")) else slug(name),
         "disciplines": [{"name": name, "keywords": terms, "mesh_terms": mesh,
-                         "arxiv_cats": [], "bio_cats": [], "enabled": True}],
+                         "arxiv_cats": unique(topic.get("arxiv_cats")),
+                         "bio_cats": unique(topic.get("bio_cats")), "enabled": True}],
         "global_keywords": terms,
         "search": {"query": query, "authors": unique(topic.get("scholars") or []),
                    "author_mode": author_mode,
-                   "sets": {}, "journal_mode": "prefer",
+                   "sets": topic.get("sets", {}), "journal_mode": topic.get("journal_mode", "prefer" if journals else "any"),
                    "journals": [row["name"] for row in journals], "sort": "relevance"},
-        "sources": sources,
+        "sources": complete_sources(sources),
         "windows": dict(DEFAULT_WINDOWS, **(topic.get("windows") or {})),
         "policy_feeds": unique(topic.get("policy_feeds") or []),
         "journals": journals,
     }
-    return {"format": "neurodaily.profile", "version": 1, "config": config}
+    if "rules" in topic:
+        config["search"]["rules"] = topic["rules"]
+    profile = {"format": "neurodaily.profile", "version": 1, "config": config}
+    validate_profile_output(profile)
+    return profile
 
 
 def main() -> int:
@@ -125,13 +125,12 @@ def main() -> int:
     parser.add_argument("--out", default="neurodaily-topic.json")
     args = parser.parse_args()
     try:
-        data = json.loads(Path(args.topic).read_text(encoding="utf-8"))
-        profile = build(data)
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        profile = build(load(args.topic))
+        Path(args.out).write_text(json.dumps(profile, ensure_ascii=False, indent=2) + "\n",
+                                  encoding="utf-8")
+    except (OSError, ProfileError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    Path(args.out).write_text(json.dumps(profile, ensure_ascii=False, indent=2) + "\n",
-                              encoding="utf-8")
     print(f"{profile['config']['profile']}: {len(profile['config']['global_keywords'])} terms, "
           f"{len(profile['config']['journals'])} journals -> {args.out}")
     return 0
