@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 from build_topic_profile import build, quote, slug  # noqa: E402
+from profile_draft import BUILTIN  # noqa: E402
 from validate import validate_document  # noqa: E402
 
 
@@ -52,6 +53,35 @@ class TopicProfileTests(unittest.TestCase):
         self.assertEqual(profile["config"]["search"]["query"], '"NOT"')
         errors, _ = validate_document(profile)
         self.assertEqual(errors, [])
+
+    def test_any_field_can_review_all_sources_without_losing_aliases(self):
+        aliases = [f"planning synonym {i}" for i in range(10)]
+        profile = build({
+            "topic": "urban planning", "aliases": aliases,
+            "sources": {
+                "openalex": {"enabled": True, "max_results": 0},
+                "pubmed": {"enabled": False},
+                "google_news_zh": {"enabled": True, "query": "城市规划 OR 城市更新"},
+                "municipal_news": {"type": "rss", "url": "https://example.org/feed",
+                                   "kind": "policy"},
+            },
+            "rules": {"policy": "housing"},
+        })
+        cfg = profile["config"]
+        self.assertTrue(set(BUILTIN).issubset(cfg["sources"]))
+        self.assertEqual(cfg["sources"]["openalex"]["max_results"], 0)
+        self.assertFalse(cfg["sources"]["pubmed"]["enabled"])
+        self.assertEqual(cfg["sources"]["google_news_zh"]["query"], "城市规划 OR 城市更新")
+        self.assertEqual(cfg["sources"]["municipal_news"]["type"], "rss")
+        self.assertEqual(cfg["search"]["rules"]["policy"], "housing")
+        self.assertEqual(cfg["search"]["journal_mode"], "any")
+        self.assertIn(aliases[-1], cfg["search"]["query"])
+
+    def test_draft_rejects_invalid_source_before_export(self):
+        with self.assertRaisesRegex(ValueError, "sources.pubmed.enabled"):
+            build({"topic": "urban planning", "sources": {"pubmed": {"enabled": "no"}}})
+        with self.assertRaisesRegex(ValueError, "sources.unknown_feed.type"):
+            build({"topic": "urban planning", "sources": {"unknown_feed": {"enabled": True}}})
 
     def test_slug_normalizes(self):
         self.assertEqual(slug("CAR-T therapy"), "car-t-therapy")

@@ -31,7 +31,7 @@ The generated file is a single portable wrapper:
 trial window and also bounds conferences.
 
 `sources.google_news_zh` uses NeuroDaily's built-in Chinese query defaults.
-Custom `queries` are not portable yet: the importer drops source fields outside
-its allow-list, so keep `google_news_zh` to `enabled`/`max_results`/`lookback_days`.
+Use its portable `query` string to override those defaults. The importer drops
+non-portable options such as the `queries` array.
 
 No passwords, API keys, SMTP settings, recipient addresses or local paths.

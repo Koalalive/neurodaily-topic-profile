@@ -31,14 +31,10 @@ AND ("mRNA" OR "siRNA" OR "protein")
 AND NOT (veterinary OR "animal feed")
 ```
 
-## Source checklist
+## Sources
 
-- [ ] biomedical papers: PubMed / Europe PMC
-- [ ] preprints: bioRxiv / medRxiv / arXiv / SSRN
-- [ ] trials: ClinicalTrials.gov
-- [ ] regulatory / policy feeds
-- [ ] field journals and RSS
-- [ ] patents / funding / datasets only if relevant
+Use the [source coverage guide](source-coverage.md) to review built-in adapters,
+field-specific sources and retrieval gaps.
 
 ## Review with the user
 

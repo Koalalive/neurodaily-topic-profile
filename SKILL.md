@@ -1,7 +1,8 @@
 ---
-version: 1.2.0
 name: neurodaily-topic-profile
-description: Guide a user step by step to build a validated NeuroDaily search profile for a research TOPIC or field (for example drug delivery), using synonyms, subtopics, exclusions, sources and journals, then export and validate one portable neurodaily.profile JSON. Use when the user wants a field/topic monitor rather than a profile of one named scholar or lab.
+description: Work with a user over multiple turns to design a NeuroDaily retrieval profile for a topic in any field. Refine vocabulary, sources and coverage, preview the configuration, and export one validated portable neurodaily.profile JSON.
+metadata:
+  version: 1.3.0
 ---
 
 # NeuroDaily Topic Profile
@@ -26,72 +27,31 @@ Use when the user says things like:
 Do **not** use it to infer an individual's interests from their publication list;
 use the scholar-profile skill for that.
 
-## Guided interview
+## Guided conversation
 
-Ask one short question at a time. Do not dump the whole questionnaire at once.
-Keep a draft `topic.json` after each answer.
+Ask one focused question at a time and reuse what the user has already supplied.
+Keep an editable `topic.json` draft and update the relevant fields after each
+answer. Mark user choices, suggestions and unresolved gaps in the conversation.
 
-### 1. Scope
-
-1. What is the topic in one sentence?
-2. Which subtopics or methods are in scope?
-3. Which nearby areas are explicitly out of scope?
-4. Is the focus basic science, clinical/translational, industry/regulatory, or all?
-
-### 2. Vocabulary
-
-Ask for:
-
-- synonyms and spelling variants
-- acronyms and expansions
-- MeSH/Emtree terms if known
-- materials, mechanisms, delivery routes, disease contexts
-- model systems or technologies that should count
-
-Build a boolean query from quoted phrases. Prefer specific terms over generic words
-such as "delivery" alone.
-
-### 3. Sources
-
-Ask which sources matter:
-
-- PubMed / Europe PMC
-- journal RSS
-- bioRxiv / medRxiv / arXiv / SSRN
-- ClinicalTrials.gov / WHO ICTRP
-- FDA / EMA / policy feeds
-- patents, funding, datasets, software
-
-If the user is unsure, propose a conservative default and explain the tradeoff.
-
-### 4. Journals
-
-Ask for 5–15 field journals or accept a shortlist. Do not invent impact factors or
-JCR/CAS values.
-
-### 5. Optional scholar tracking
-
-Ask whether the user wants to track named scholars alongside the topic. Use the
-scholar's ORCID/affiliation to disambiguate common names.
-
-```json
-"scholars": ["Nolan Williams"],
-"author_mode": "intersect"
-```
-
-- `intersect`: only works matching both topic and scholar
-- `track`: all new works by the scholar, plus topic results
-
-### 6. Windows
-
-Confirm daily and manual lookback windows. Default: daily papers 36h, manual
-papers 240h, daily trials 36h, manual trials 168h, funding 168h, news 36h.
-(`daily_trials_hours` and `trials_hours` are distinct; see
-[`references/profile-contract.md`](references/profile-contract.md).)
+1. Confirm the research question, subtopics and scope. Ask about languages,
+   region and content types when they change the plan.
+2. Propose synonyms, translations, acronyms, discipline categories and verified
+   controlled vocabulary. Review exclusions and avoid losing relevant subtopics.
+   See [topic discovery](references/topic-discovery.md).
+3. Review every source in [the source coverage guide](references/source-coverage.md),
+   including public field-specific RSS and JSON feeds. Propose settings grouped
+   by content type, then review enabled sources, queries, limits and windows.
+   Review the actual topic terms for Chinese Google News whenever it is enabled.
+4. Confirm journals, optional scholar tracking and how strict the filters
+   should be. `author_mode: "track"` adds an author's coverage to the topic.
+   `"intersect"` restricts paper matches to the topic and author together.
+5. Build a preview. Show the proposed query, source coverage and gaps, journal
+   mode and windows. Incorporate the user's corrections into `topic.json`
+   and rebuild. Use a separate filename for the final, user-reviewed export.
 
 ## Build
 
-Write the interview result as `topic.json`:
+The builder loads `topic.json` through a Pydantic model. Save only configuration choices in that file. Install the skill dependency once with `python -m pip install -r requirements.txt`. A minimal working draft looks like this.
 
 ```json
 {
@@ -103,14 +63,9 @@ Write the interview result as `topic.json`:
   "mesh_terms": ["Drug Delivery Systems"],
   "exclude": ["veterinary"],
   "sources": {
-    "journal": {"enabled": true, "max_results": 200, "lookback_days": 2},
-    "pubmed": {"enabled": true, "max_results": 500, "lookback_days": 2},
-    "biorxiv": {"enabled": true, "max_results": 200, "lookback_days": 2},
-    "arxiv": {"enabled": false},
-    "trials": {"enabled": true, "max_results": 100, "lookback_days": 2},
-    "conferences": {"enabled": true, "max_results": 50, "lookback_days": 365},
-    "google_news_zh": {"enabled": true, "max_results": 100, "lookback_days": 2},
-    "policy": {"enabled": true, "max_results": 100, "lookback_days": 2}
+    "pubmed": {"enabled": true, "max_results": 0, "lookback_days": 7},
+    "europe_pmc": {"enabled": true, "max_results": 0, "lookback_days": 7},
+    "google_news_zh": {"enabled": true, "query": "药物递送 OR 控释"}
   },
   "journals": [
     {"name": "Journal of Controlled Release"},
@@ -121,7 +76,9 @@ Write the interview result as `topic.json`:
 }
 ```
 
-Then:
+The example shows selected fields. Write the choice for each source explicitly in a reviewed draft. Optional keys include `profile`, `arxiv_cats`, `bio_cats`, `query`, `sets`, `rules`, `journal_mode` and `windows`. `query` overrides the generated OR query before exclusions are applied. `rules` accepts `news`, `policy` and `trial` keys.
+
+Build and validate the preview, then use the same commands with the agreed final path.
 
 ```bash
 python scripts/build_topic_profile.py topic.json --out neurodaily-topic.json
@@ -132,20 +89,21 @@ If NeuroDaily is installed:
 
 ```bash
 neurodaily profile validate neurodaily-topic.json
-neurodaily profile doctor neurodaily-topic.json
+neurodaily profile import neurodaily-topic.json --name <profile-slug> --dry-run
 ```
 
 ## Quality rules
 
 - Never fabricate publications, journal names, metrics or MeSH terms.
-- Do not use generic "drug delivery" as the only query term; add specific subtopics.
+- Add topic-specific vocabulary, even when the starting label is broad.
 - Keep excluded terms explicit and review them with the user.
-- A topic profile is a **draft**: ask the user to inspect the journals and query.
+- Keep the selected keywords, sources and journals visible for review. Apply the request to export as a file and leave importing to the user unless they ask you to import it.
 - Report which sources are enabled/disabled and why.
 - If the topic is ambiguous, ask a clarifying question rather than guessing.
 
 ## Files
 
+- `scripts/profile_draft.py` — Pydantic model for the conversation draft
 - `scripts/build_topic_profile.py` — topic.json → portable profile
 - `scripts/validate.py` — strict JSON/schema/type/URL validation with field paths
 - `scripts/conformance.py` — validate against the real NeuroDaily app when importable
